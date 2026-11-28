@@ -285,6 +285,8 @@ class MealsViewsTests(TestCase):
         resp = self.client.get(reverse("meals-home"))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Meal X")
+        self.assertContains(resp, "Top 10 Meals")
+        self.assertNotContains(resp, ">Metrics</a>")
 
     def test_get_date_label_returns_string(self):
         s = get_date_label(0)
