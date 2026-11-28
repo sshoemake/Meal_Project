@@ -1,21 +1,60 @@
-#!/bin/bash
-# compose/down.sh
+#!/usr/bin/env bash
 
-set -e
+set -Eeuo pipefail
 
-ENV=${1:-dev} # default to dev
-ENV_FILE=".env.${ENV}"
-shift 1                # remove first two args
-ARGS="$@"              # remaining args
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 
-if [ ! -f "compose/${ENV_FILE}" ]; then
-  echo "Environment file compose/${ENV_FILE} not found"
-  exit 1
-fi
+ENV="${1:-dev}"
+shift || true
 
-export COMPOSE_ENV_FILE="compose/${ENV_FILE}"
+case "$ENV" in
+    dev|uat) ;;
+    prod)
+        echo "ERROR: down.sh cannot stop production."
+        echo "Use an intentional maintenance procedure instead."
+        exit 1
+        ;;
+    *)
+        echo "Invalid environment: $ENV"
+        exit 1
+        ;;
+esac
 
-# Compose files
-COMPOSE_FILES="-f compose/docker-compose.yml -f compose/docker-compose.${ENV}.yml"
+ARGS=("$@")
 
-docker compose $COMPOSE_FILES --env-file "$COMPOSE_ENV_FILE" --profile $ENV down $ARGS
+for arg in "${ARGS[@]}"; do
+    case "$arg" in
+        -v|--volumes)
+            echo "ERROR: Volume deletion is not permitted through down.sh."
+            exit 1
+            ;;
+    esac
+done
+
+ENV_FILE="${SCRIPT_DIR}/.env.${ENV}"
+COMPOSE_FILE="${SCRIPT_DIR}/docker-compose.${ENV}.yml"
+
+[[ -f "$ENV_FILE" ]] || {
+    echo "Environment file not found: $ENV_FILE"
+    exit 1
+}
+
+[[ -f "$COMPOSE_FILE" ]] || {
+    echo "Compose file not found: $COMPOSE_FILE"
+    exit 1
+}
+
+cd "$PROJECT_DIR"
+
+echo "Stopping Meal_Project ($ENV)..."
+
+docker compose \
+    --project-directory "$PROJECT_DIR" \
+    --env-file "$ENV_FILE" \
+    --profile "$ENV" \
+    -f compose/docker-compose.yml \
+    -f "$COMPOSE_FILE" \
+    down "${ARGS[@]}"
+
+echo "Meal_Project ($ENV) stopped."

@@ -19,6 +19,8 @@ services:
     env_file: .env.dev
     volumes:
       - pg_data:/var/lib/postgresql/18/docker
+    ports:
+      - "5432:5432"  # only really used in dev
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
