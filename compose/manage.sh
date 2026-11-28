@@ -1,34 +1,63 @@
-#!/bin/bash
-# scripts/manage.sh
-# Usage: ./manage.sh <env> <command> [args]
+#!/usr/bin/env bash
 
-set -e
+set -Eeuo pipefail
 
-ENV=${1:-dev}          # dev / uat / prod
-COMMAND=${2:-migrate}  # default command
-shift 2                # remove first two args
-ARGS="$@"              # remaining args
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 
-ENV_FILE="compose/.env.${ENV}"
+ENV="${1:-dev}"
+[[ $# -eq 0 ]] || shift
 
-if [ ! -f "$ENV_FILE" ]; then
-  echo "Environment file $ENV_FILE not found"
-  exit 1
-fi
+COMMAND="${1:-migrate}"
+[[ $# -eq 0 ]] || shift
 
-# Load environment variables
-export $(grep -v '^#' "$ENV_FILE" | xargs)
+ARGS=("$@")
 
-# Compose files for non-dev environments
-COMPOSE_FILES="-f compose/docker-compose.yml"
-if [[ "$ENV" != "dev" && -f "compose/docker-compose.${ENV}.yml" ]]; then
-  COMPOSE_FILES="$COMPOSE_FILES -f compose/docker-compose.${ENV}.yml"
-fi
+ENV_FILE="${SCRIPT_DIR}/.env.${ENV}"
 
-if [ "$ENV" == "dev" ]; then
-  echo "[DEV] Running Django command locally: $COMMAND $ARGS"
-  python manage.py $COMMAND $ARGS
+case "$ENV" in
+    dev|uat|prod) ;;
+    *)
+        echo "Invalid environment: $ENV"
+        exit 1
+        ;;
+esac
+
+[[ -f "$ENV_FILE" ]] || {
+    echo "Environment file not found: $ENV_FILE"
+    exit 1
+}
+
+cd "$PROJECT_DIR"
+
+if [[ "$ENV" == "dev" ]]; then
+
+    echo "[DEV] Running Django locally: $COMMAND"
+
+    # Environment file must use shell-compatible KEY=value syntax.
+    set -a
+    source "$ENV_FILE"
+    set +a
+
+    python manage.py "$COMMAND" "${ARGS[@]}"
+
 else
-  echo "[$ENV] Running Django command inside Docker: $COMMAND $ARGS"
-  docker compose $COMPOSE_FILES --env-file "$ENV_FILE" --profile $ENV run --rm web python manage.py $COMMAND $ARGS
+
+    COMPOSE_FILE="${SCRIPT_DIR}/docker-compose.${ENV}.yml"
+
+    [[ -f "$COMPOSE_FILE" ]] || {
+        echo "Compose file not found: $COMPOSE_FILE"
+        exit 1
+    }
+
+    echo "[$ENV] Running Django in Docker: $COMMAND"
+
+    docker compose \
+        --project-directory "$PROJECT_DIR" \
+        --env-file "$ENV_FILE" \
+        --profile "$ENV" \
+        -f compose/docker-compose.yml \
+        -f "$COMPOSE_FILE" \
+        run --rm web python manage.py "$COMMAND" "${ARGS[@]}"
+
 fi

@@ -1,16 +1,39 @@
-#!/bin/bash
-# compose/up.sh
-ENV=${1:-dev} # default to dev
-ENV_FILE=".env.${ENV}"
+#!/usr/bin/env bash
 
-if [ ! -f "compose/${ENV_FILE}" ]; then
-  echo "Environment file compose/${ENV_FILE} not found"
-  exit 1
-fi
+set -Eeuo pipefail
 
-export COMPOSE_ENV_FILE="compose/${ENV_FILE}"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 
-# Compose files
-COMPOSE_FILES="-f compose/docker-compose.yml -f compose/docker-compose.${ENV}.yml"
+ENV="${1:-dev}"
+ENV_FILE="${SCRIPT_DIR}/.env.${ENV}"
+COMPOSE_FILE="${SCRIPT_DIR}/docker-compose.${ENV}.yml"
 
-docker compose $COMPOSE_FILES --env-file "$COMPOSE_ENV_FILE" --profile $ENV up -d
+case "$ENV" in
+    dev|uat|prod) ;;
+    *) echo "Invalid environment: $ENV"; exit 1 ;;
+esac
+
+[[ -f "$ENV_FILE" ]] || {
+    echo "Environment file not found: $ENV_FILE"
+    exit 1
+}
+
+[[ -f "$COMPOSE_FILE" ]] || {
+    echo "Compose file not found: $COMPOSE_FILE"
+    exit 1
+}
+
+cd "$PROJECT_DIR"
+
+echo "Starting Meal_Project ($ENV)..."
+
+docker compose \
+    --project-directory "$PROJECT_DIR" \
+    --env-file "$ENV_FILE" \
+    --profile "$ENV" \
+    -f compose/docker-compose.yml \
+    -f "$COMPOSE_FILE" \
+    up -d
+
+echo "Meal_Project ($ENV) started."
