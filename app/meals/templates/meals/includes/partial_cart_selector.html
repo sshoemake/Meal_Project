@@ -5,7 +5,7 @@
         <div class="btn-group" role="group">
             {% for date_item in date_list %}
             <label class="btn-group">
-                <a href="{% url 'select-cart' forloop.counter0 %}"
+                <a href="{% url 'select-cart' forloop.counter0 %}?next={{ request.get_full_path|urlencode }}"
                     class="btn {% if forloop.counter0 == request.session.selected_week %}btn-primary{% else %}btn-outline-primary{% endif %}"
                     role="button">{{ date_item|safe|escape }}</a>
             </label>

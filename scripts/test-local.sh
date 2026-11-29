@@ -5,7 +5,7 @@ set -Eeuo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-PYTHON="${PYTHON:-python3.12}"
+PYTHON="${PYTHON:-python3.15}"
 VENV_DIR="$ROOT_DIR/.venv-test"
 PY="$VENV_DIR/bin/python"
 

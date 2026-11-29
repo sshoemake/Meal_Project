@@ -22,9 +22,13 @@ Django based application for shopping and meal planning.
 2. Create and activate a virtual environment:
 
   ```bash
-  python3.12 -m venv venv
+  python3.15 -m venv venv
   source venv/bin/activate
   ```
+
+An existing virtual environment stays on the Python version it was created
+with. After changing Python versions, deactivate it and recreate it with
+`python3.15 -m venv --clear venv`, then reinstall the development dependencies.
 
 3. Install the development dependencies:
 

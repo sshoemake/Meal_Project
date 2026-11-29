@@ -1,4 +1,4 @@
-PYTHON := python3.12
+PYTHON := python3.15
 VENV := venv
 
 .PHONY: clean venv install up test fresh
