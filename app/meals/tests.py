@@ -309,6 +309,7 @@ class MealsViewsTests(TestCase):
         self.assertIn("ingredients", resp.context)
         self.assertIn("curr_ing_ids", resp.context)
         self.assertIn("carts", resp.context)
+        self.assertContains(resp, "onItemAdd: function ()")
 
     def test_meal_ing_update_post_creates_meal_details(self):
         m = Meal.objects.create(name="UpdMeal")

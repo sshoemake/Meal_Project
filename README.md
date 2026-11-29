@@ -8,85 +8,71 @@ Django based application for shopping and meal planning.
 - **Language:** Python 3 (development and runtime)
 - **Framework:** Django (server-side web framework)
 - **Database:** PostgreSQL 18 (containerized)
-- **Reverse proxy & TLS:** Standalone Traefik v3, managed in the homelab_infrastructure repository
 - **Containerization:** Docker, Docker Compose
-- **Container registry:** GitHub Container Registry (ghcr.io) (used in compose)
+- **Container registry:** GitHub Container Registry (ghcr.io) for published app images
 - **Frontend:** Django templates with static CSS/JS
 - **Testing:** Django test runner (`python manage.py test`)
 - **Packaging & deps:** pip, `requirements.txt`, virtualenv
 
 
-# Build and Deployment
+# Local Development
 
-1. Checkout the project:
-  git clone https://github.com/sshoemake/Meal_Project.git
+1. Clone the project and enter its directory.
 
-2. Cd to project directory: i.e. cd Meal_Project
-
-3. Create Virtual Environment
+2. Create and activate a virtual environment:
 
   ```bash
   python3.12 -m venv venv
   source venv/bin/activate
   ```
 
-4. Install required packages
+3. Install the development dependencies:
 
   ```bash
   python -m pip install --upgrade pip
   pip install -r requirements-dev.txt
   ```
 
-5. Startup/Create database in docker
+4. Create the local environment file on first setup:
 
   ```bash
-  ./compose/up.sh dev
+  cp compose/.env.dev.example compose/.env.dev
   ```
 
-6. Database migrations
+5. Start the local app:
 
   ```bash
-  ./compose/manage.sh dev migrate
+  ./scripts/run-local.sh
   ```
 
-7. Misc
+The script starts the development PostgreSQL and pgAdmin containers, applies
+migrations, and runs Django at http://127.0.0.1:8000/. Press Ctrl-C to stop the
+web server, then stop the containers with `./compose/down.sh dev`. Database
+data remains in its Docker volume.
 
-  ```bash
-  ./compose/manage.sh dev loaddata ../backup_meal_project_12242025.json
+For one-off Django commands, use `./compose/manage.sh dev <command>`, for
+example `./compose/manage.sh dev createsuperuser`.
 
-  ./compose/manage.sh dev collectstatic
-  ```
+## pgAdmin
 
-8. Start Application
+Open http://localhost:8080/browser/. The defaults are `admin@example.com` and
+`dev-only-change-me` (override them in `compose/.env.dev`). When adding a
+server, use host `db`, port `5432`, and the PostgreSQL username/password from
+`compose/.env.dev`. Django connects to PostgreSQL on `localhost:5433`; this
+avoids colliding with other local PostgreSQL services on the default port.
 
-  ```bash
-  ./compose/manage.sh dev runserver
+## Stop the development database
 
-  http://127.0.0.1:8000/
-  ```
+`./compose/down.sh dev` stops the containers and preserves the database volume.
+The helper intentionally refuses volume deletion; remove development data
+through Docker's volume management only when you deliberately want a reset.
 
-# pgAdmin
+## Remove the virtual environment
 
-  ```bash
-  http://localhost:8080/browser/
-  Login = admin@example.com
-  Add New Server
-  Connection -> Host Name/address = my_postgres_db
-  Username = myuser
-  ```
-
-# blow away database and data:
-  
-  ```bash
-  ./compose/down.sh dev -v
-  ```
-
-# Delete a Virtual Environment
-
-  ```bash
-  deactivate
-  rm -rf venv
-  ```
+```bash
+deactivate
+rm -rf venv
+```
 
 # Run tests
   
@@ -145,8 +131,9 @@ Steps:
 3. Merge the PR. Checks run, the image is pushed, and the tag + Release are
    created automatically.
 
-Deploying to the host (e.g. `docker compose pull && docker compose up -d`) is
-still a manual step.
+This repository owns the app, image build, and release. UAT/production Compose,
+Traefik integration, and host deployment are managed in the
+`homelab_infrastructure` repository under `meal_project/`.
 
 # Run Linting
 

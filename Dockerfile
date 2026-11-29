@@ -32,7 +32,6 @@ COPY . .
 
 # Create app user and required directories
 RUN useradd --create-home --shell /bin/bash appuser \
-    && mkdir -p /app/static \
     && chown -R appuser:appuser /app
 
 # Switch to non-root user

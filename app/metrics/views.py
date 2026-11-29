@@ -5,6 +5,7 @@ from django.views.generic import (
 )
 
 from app.carts.models import Cart
+from app.carts.views import cart_header_lists
 
 
 def home(request):
@@ -17,8 +18,13 @@ class MetricsListView(ListView):
     def get_queryset(self):
         queryset = (
             Cart.objects.all()
-            .values("meals__name")
+            .values("meals__id", "meals__name")
             .annotate(total=Count("meals"))
             .order_by("-total")[:10]
         )
         return queryset
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context.update(cart_header_lists(self.request))
+        return context

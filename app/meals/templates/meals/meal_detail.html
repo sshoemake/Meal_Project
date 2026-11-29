@@ -52,7 +52,11 @@ document.addEventListener('DOMContentLoaded', function () {
       plugins: ['remove_button'],
       maxItems: null,
       create: false,
-      persist: false
+      persist: false,
+      onItemAdd: function () {
+        this.control_input.value = '';
+        this.control_input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
     });
   });
 });

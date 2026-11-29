@@ -32,6 +32,7 @@ static/
 media/
 .env
 .env.*
+!compose/.env.dev.example
 
 # Coverage / test outputs
 htmlcov/
