@@ -1,8 +1,10 @@
+from django.contrib.admin.sites import AdminSite
 from django.contrib.auth.models import User
 from django.db import IntegrityError
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.urls import reverse
 
+from app.stores.admin import StoreAdmin, StoreAisleOrderInline
 from app.stores.models import Store, StoreAisleOrder
 
 
@@ -118,6 +120,25 @@ class StoreAisleOrderModelTest(TestCase):
         store2 = Store.objects.create(name="OtherStore")
         StoreAisleOrder.objects.create(store=self.store, aisle="5.0", walk_order=1)
         StoreAisleOrder.objects.create(store=store2, aisle="5.0", walk_order=1)
+
+
+class StoreAdminTests(TestCase):
+    def test_custom_walk_store_displays_aisle_order_inline(self):
+        store_admin = StoreAdmin(Store, AdminSite())
+        request = RequestFactory().get("/admin/stores/store/")
+        store = Store(name="Custom store", walk_mode=Store.WALK_CUSTOM)
+
+        inlines = store_admin.get_inline_instances(request, store)
+
+        self.assertEqual(len(inlines), 1)
+        self.assertIsInstance(inlines[0], StoreAisleOrderInline)
+
+    def test_standard_walk_store_has_no_aisle_order_inline(self):
+        store_admin = StoreAdmin(Store, AdminSite())
+        request = RequestFactory().get("/admin/stores/store/")
+        store = Store(name="Standard store", walk_mode=Store.WALK_STANDARD)
+
+        self.assertEqual(store_admin.get_inline_instances(request, store), [])
 
 
 class StoreUpdateFormSetTests(TestCase):

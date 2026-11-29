@@ -1,18 +1,23 @@
 import json
+from datetime import date as Date
+from datetime import datetime as DateTime
 from io import BytesIO
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import JsonResponse
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from PIL import Image
 
 from app.carts.models import Cart
 from app.ingredients.models import Ingredient
+from app.meals.forms import BookForm
 from app.meals.models import Meal, Meal_Details
-from app.meals.views import JSONResponseMixin, get_date_label
+from app.meals.views import JSONResponseMixin, MealIngUpdate, get_date_label
 
 
 class MealModelTest(TestCase):
@@ -99,6 +104,8 @@ class MealModelTest(TestCase):
 
         # Verify image was saved and resized
         self.assertIsNotNone(meal.image)
+        with Image.open(meal.image.path) as saved_image:
+            self.assertEqual(saved_image.size, (300, 300))
 
     def test_meal_image_resize_small(self):
         """Test that small images are not resized"""
@@ -116,6 +123,8 @@ class MealModelTest(TestCase):
         meal = Meal.objects.create(name="Small Snack", image=small_image)
 
         self.assertIsNotNone(meal.image)
+        with Image.open(meal.image.path) as saved_image:
+            self.assertEqual(saved_image.size, (100, 100))
 
     def test_meal_required_name_field(self):
         meal = Meal(image=self.image)
@@ -293,6 +302,36 @@ class MealsViewsTests(TestCase):
         self.assertIsInstance(s, str)
         self.assertTrue(len(s) > 0)
 
+    def test_get_date_label_rolls_forward_after_week_53(self):
+        class FixedDate(Date):
+            @classmethod
+            def today(cls):
+                return cls(2026, 12, 28)
+
+        fake_datetime = SimpleNamespace(date=FixedDate, datetime=DateTime)
+        with patch("app.meals.views.datetime", fake_datetime):
+            label = get_date_label(1)
+
+        self.assertRegex(label, r"^[A-Z][a-z]{2} \d{1,2}$")
+
+    def test_get_date_label_rolls_back_before_week_1(self):
+        class FixedDate(Date):
+            @classmethod
+            def today(cls):
+                return cls(2027, 1, 4)
+
+        fake_datetime = SimpleNamespace(date=FixedDate, datetime=DateTime)
+        with patch("app.meals.views.datetime", fake_datetime):
+            label = get_date_label(-3)
+
+        self.assertRegex(label, r"^[A-Z][a-z]{2} \d{1,2}$")
+
+    def test_book_form_adds_bootstrap_class_to_fields(self):
+        form = BookForm()
+
+        for field in form.fields.values():
+            self.assertIn("form-control", field.widget.attrs["class"])
+
     def test_meal_detail_get_and_context(self):
         m = Meal.objects.create(name="DetailMeal")
         # create ingredient and meal_details
@@ -310,6 +349,124 @@ class MealsViewsTests(TestCase):
         self.assertIn("curr_ing_ids", resp.context)
         self.assertIn("carts", resp.context)
         self.assertContains(resp, "onItemAdd: function ()")
+
+    def test_meal_ingredient_update_context_contains_ingredients(self):
+        meal = Meal.objects.create(name="Meal ingredient context")
+        ingredient = Ingredient.objects.create(
+            name="Context ingredient", aisle=2, auto_add=True
+        )
+        Meal_Details.objects.create(ingredient=ingredient, meal=meal, quantity=1)
+        view = MealIngUpdate()
+        view.setup(RequestFactory().get("/"), pk=meal.pk)
+        view.object = meal
+
+        context = view.get_context_data()
+
+        self.assertEqual(
+            list(context["ingredients"].values_list("pk", flat=True)), [ingredient.pk]
+        )
+        self.assertEqual(list(context["curr_ing_ids"]), [ingredient.pk])
+
+    def test_meal_detail_returns_404_for_missing_meal(self):
+        response = self.client.get(reverse("meal-detail", kwargs={"pk": 9999}))
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_meal_create_requires_login(self):
+        response = self.client.get(reverse("meal-create"))
+
+        self.assertRedirects(
+            response,
+            f"{reverse('login')}?next={reverse('meal-create')}",
+        )
+
+    def test_meal_create_returns_json_for_invalid_ajax_submission(self):
+        self.client.login(username="tester", password="pass")
+
+        response = self.client.post(
+            reverse("meal-create"),
+            {"name": ""},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = json.loads(response.content)
+        self.assertFalse(payload["form_is_valid"])
+        self.assertIn("html_form", payload)
+        self.assertFalse(Meal.objects.exists())
+
+    def test_meal_create_redirects_after_regular_form_submission(self):
+        self.client.login(username="tester", password="pass")
+
+        response = self.client.post(
+            reverse("meal-create"),
+            {"name": "Regular form meal", "notes": "Made in the browser"},
+        )
+
+        meal = Meal.objects.get(name="Regular form meal")
+        self.assertRedirects(response, reverse("meal-detail", kwargs={"pk": meal.pk}))
+
+    def test_meal_create_renders_regular_form_errors(self):
+        self.client.login(username="tester", password="pass")
+
+        response = self.client.post(reverse("meal-create"), {"name": ""})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "meals/meal_form.html")
+        self.assertFalse(Meal.objects.exists())
+
+    def test_meal_update_displays_existing_meal(self):
+        meal = Meal.objects.create(name="Meal to edit")
+        self.client.login(username="tester", password="pass")
+
+        response = self.client.get(reverse("meal-update", kwargs={"pk": meal.pk}))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "meals/meal_form.html")
+        self.assertEqual(response.context["form"].instance, meal)
+
+    def test_meal_delete_displays_confirmation(self):
+        meal = Meal.objects.create(name="Meal to confirm deletion")
+        self.client.login(username="tester", password="pass")
+
+        response = self.client.get(reverse("meal-delete", kwargs={"pk": meal.pk}))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "meals/meal_confirm_delete.html")
+        self.assertEqual(response.context["object"], meal)
+
+    def test_meal_update_changes_meal(self):
+        meal = Meal.objects.create(name="Old meal")
+        self.client.login(username="tester", password="pass")
+
+        response = self.client.post(
+            reverse("meal-update", kwargs={"pk": meal.pk}),
+            {"name": "Updated meal", "notes": "Updated notes"},
+        )
+
+        self.assertRedirects(response, reverse("meal-detail", kwargs={"pk": meal.pk}))
+        meal.refresh_from_db()
+        self.assertEqual(meal.name, "Updated meal")
+        self.assertEqual(meal.notes, "Updated notes")
+
+    def test_meal_delete_removes_meal(self):
+        meal = Meal.objects.create(name="Meal to delete")
+        self.client.login(username="tester", password="pass")
+
+        response = self.client.post(reverse("meal-delete", kwargs={"pk": meal.pk}))
+
+        self.assertRedirects(response, reverse("meals-home"))
+        self.assertFalse(Meal.objects.filter(pk=meal.pk).exists())
+
+    def test_addtocart_requires_login(self):
+        meal = Meal.objects.create(name="Private cart meal")
+
+        response = self.client.get(reverse("meal-addtocart", kwargs={"pk": meal.pk}))
+
+        self.assertRedirects(
+            response,
+            f"{reverse('login')}?next={reverse('meal-addtocart', kwargs={'pk': meal.pk})}",
+        )
 
     def test_meal_ing_update_post_creates_meal_details(self):
         m = Meal.objects.create(name="UpdMeal")
@@ -342,6 +499,20 @@ class MealsViewsTests(TestCase):
 
         cart.refresh_from_db()
         self.assertIn(m, cart.meals.all())
+
+    def test_addtocart_page_lists_meal_ingredients(self):
+        meal = Meal.objects.create(name="Meal for cart page")
+        ingredient = Ingredient.objects.create(
+            name="Fresh basil", aisle=1, auto_add=True
+        )
+        Meal_Details.objects.create(ingredient=ingredient, meal=meal, quantity=1)
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse("meal-addtocart", kwargs={"pk": meal.pk}))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "meals/addtocart.html")
+        self.assertContains(response, "Fresh basil")
 
     def test_book_create_returns_json_and_creates_meal(self):
         data = {"name": "Booked", "notes": "n"}

@@ -20,17 +20,15 @@ class Meal(models.Model):
     def get_absolute_url(self):
         return reverse("meal-detail", kwargs={"pk": self.pk})
 
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
 
-def save(self, *args, **kwargs):
-    super().save(*args, **kwargs)
-
-    if self.image:
-        img = Image.open(self.image.path)
-
-        if img.height > 300 or img.width > 300:
-            output_size = (300, 300)
-            img.thumbnail(output_size)
-            img.save(self.image.path)
+        if self.image and self.image.storage.exists(self.image.name):
+            image_path = self.image.path
+            with Image.open(image_path) as img:
+                if img.height > 300 or img.width > 300:
+                    img.thumbnail((300, 300))
+                    img.save(image_path)
 
 
 class Meal_Details(models.Model):
