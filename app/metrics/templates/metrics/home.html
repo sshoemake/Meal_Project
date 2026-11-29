@@ -2,6 +2,9 @@
 
 {% block content %}
 
+{% include "meals/includes/partial_cart_selector.html" %}
+
+<br>
 <div class="surface">
   <table class="table">
     <thead>
@@ -15,7 +18,7 @@
 
       <tr>
         <td>#{{ forloop.counter }}</td>
-        <td>{{ meal.meals__name }}</td>
+        <td><a class="me-2" href="{% url 'meal-detail' meal.meals__id %}">{{ meal.meals__name }}</a></td>
         <td>{{ meal.total }}</td>
       </tr>
 
