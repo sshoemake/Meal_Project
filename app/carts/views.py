@@ -7,6 +7,7 @@ from django.db.models.functions import Floor
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from app.ingredients.models import Ing_Store, Ingredient
 from app.meals.models import Meal
@@ -163,6 +164,7 @@ def update_meal_cart(request, **kwargs):
     return redirect("meals-home")
 
 
+@login_required
 def select_cart(request, **kwargs):
     request.session["selected_week"] = kwargs.get("pk", "")
 
@@ -171,9 +173,15 @@ def select_cart(request, **kwargs):
     cart = get_cart(request)
     request.session["items_total"] = cart.items_total
 
-    # return redirect("meals-home")
-    # return to source/original url!
-    return redirect(request.META.get("HTTP_REFERER", "/"))
+    next_url = request.GET.get("next") or request.META.get("HTTP_REFERER")
+    if not next_url or not url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        next_url = reverse("meals-home")
+
+    return redirect(next_url)
 
 
 @login_required

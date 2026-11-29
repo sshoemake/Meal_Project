@@ -1,6 +1,7 @@
 import datetime
 from decimal import Decimal
 from io import BytesIO
+from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth.models import User
 from django.contrib.sessions.middleware import SessionMiddleware
@@ -226,7 +227,7 @@ class CartViewsTests(TestCase):
         self.assertTrue(views.ing_exists_cart(req2, ing))
 
     def test_select_cart_sets_session_and_redirects(self):
-        req = make_request()
+        req = make_request(path="/cart-select/3/?next=%2Fmetrics%2F")
         req.user = self.user
         req.session["selected_week"] = 3
 
@@ -234,6 +235,16 @@ class CartViewsTests(TestCase):
         resp = views.select_cart(req, pk=3)
         self.assertEqual(resp.status_code, 302)
         self.assertIn("cart_id", req.session)
+        self.assertEqual(resp["Location"], "/metrics/")
+
+    def test_select_cart_requires_login_and_preserves_return_path(self):
+        target = reverse("select-cart", kwargs={"pk": 2})
+        response = self.client.get(f"{target}?next=%2Fmetrics%2F")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(urlparse(response.url).path, reverse("login"))
+        login_next = parse_qs(urlparse(response.url).query)["next"][0]
+        self.assertEqual(login_next, f"{target}?next=%2Fmetrics%2F")
 
 
 class CartSetupTestCase(TestCase):
