@@ -17,10 +17,10 @@ class MetricsListView(ListView):
 
     def get_queryset(self):
         queryset = (
-            Cart.objects.all()
+            Cart.objects.filter(meals__isnull=False)
             .values("meals__id", "meals__name")
             .annotate(total=Count("meals"))
-            .order_by("-total")[:10]
+            .order_by("-total", "meals__name")[:10]
         )
         return queryset
 

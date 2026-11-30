@@ -1,3 +1,6 @@
+import hashlib
+import secrets
+
 from django.contrib.auth.models import User
 from django.core.files.storage import default_storage
 from django.db import models
@@ -22,6 +25,23 @@ class Profile(models.Model):
         ],
         default="light",
     )
+    api_token_hash = models.CharField(
+        max_length=64, null=True, blank=True, unique=True, editable=False
+    )
+
+    @staticmethod
+    def hash_api_token(token):
+        return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+    def generate_api_token(self):
+        token = secrets.token_urlsafe(32)
+        self.api_token_hash = self.hash_api_token(token)
+        type(self).objects.filter(pk=self.pk).update(api_token_hash=self.api_token_hash)
+        return token
+
+    def revoke_api_token(self):
+        self.api_token_hash = None
+        type(self).objects.filter(pk=self.pk).update(api_token_hash=None)
 
     def __str__(self):
         return f"{self.user.username} Profile"

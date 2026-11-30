@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
+from django.views.decorators.http import require_POST
 
 from .forms import ProfileUpdateForm, UserRegisterForm, UserUpdateForm
 
@@ -39,3 +40,20 @@ def profile(request):
 
     context = {"u_form": u_form, "p_form": p_form}
     return render(request, "users/profile.html", context)
+
+
+@login_required
+@require_POST
+def generate_api_token(request):
+    token = request.user.profile.generate_api_token()
+    response = render(request, "users/api_token_created.html", {"token": token})
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@login_required
+@require_POST
+def revoke_api_token(request):
+    request.user.profile.revoke_api_token()
+    messages.success(request, "Your API token has been revoked.")
+    return redirect("profile")

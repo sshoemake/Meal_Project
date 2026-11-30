@@ -7,6 +7,8 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 
+from app.users.models import Profile
+
 
 # Create your tests here.
 class BaseTest(TestCase):
@@ -169,3 +171,114 @@ class ProfileViewTests(TestCase):
 
             with Image.open(profile.image.path) as saved_image:
                 self.assertEqual(saved_image.size, (300, 240))
+
+
+class ApiTokenTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="api-user", email="api@example.com", password="password"
+        )
+        self.other_user = User.objects.create_user(
+            username="other-api-user", password="password"
+        )
+        self.me_url = reverse("api-me")
+        self.generate_url = reverse("api-token-generate")
+        self.revoke_url = reverse("api-token-revoke")
+
+    def request_with_token(self, token, url=None):
+        return self.client.get(
+            url or self.me_url,
+            HTTP_AUTHORIZATION=f"Bearer {token}",
+        )
+
+    def test_me_requires_a_valid_bearer_token(self):
+        response = self.client.get(self.me_url)
+
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.headers["WWW-Authenticate"], "Bearer")
+
+    def test_me_rejects_invalid_or_wrong_scheme_tokens(self):
+        for header in ("Bearer invalid", "Token invalid", "Bearer"):
+            with self.subTest(header=header):
+                response = self.client.get(self.me_url, HTTP_AUTHORIZATION=header)
+                self.assertEqual(response.status_code, 401)
+
+    def test_valid_token_identifies_its_owner(self):
+        token = self.user.profile.generate_api_token()
+
+        response = self.request_with_token(
+            token, f"{self.me_url}?user_id={self.other_user.pk}"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(), {"authenticated": True, "username": "api-user"}
+        )
+
+    def test_each_user_token_resolves_only_to_its_owner(self):
+        first_token = self.user.profile.generate_api_token()
+        second_token = self.other_user.profile.generate_api_token()
+
+        first_response = self.request_with_token(first_token)
+        second_response = self.request_with_token(second_token)
+
+        self.assertEqual(first_response.json()["username"], "api-user")
+        self.assertEqual(second_response.json()["username"], "other-api-user")
+
+    def test_inactive_user_token_is_rejected(self):
+        token = self.user.profile.generate_api_token()
+        self.user.is_active = False
+        self.user.save(update_fields=["is_active"])
+
+        self.assertEqual(self.request_with_token(token).status_code, 401)
+
+    def test_token_generation_shows_secret_once_and_stores_only_hash(self):
+        self.client.force_login(self.user)
+
+        response = self.client.post(self.generate_url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "users/api_token_created.html")
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+        token = response.context["token"]
+        self.assertContains(response, token)
+        self.user.profile.refresh_from_db()
+        self.assertEqual(
+            self.user.profile.api_token_hash, Profile.hash_api_token(token)
+        )
+        self.assertNotEqual(self.user.profile.api_token_hash, token)
+        profile_response = self.client.get(reverse("profile"))
+        self.assertNotContains(profile_response, token)
+
+    def test_regenerating_token_invalidates_the_previous_token(self):
+        old_token = self.user.profile.generate_api_token()
+        self.client.force_login(self.user)
+
+        response = self.client.post(self.generate_url)
+        new_token = response.context["token"]
+
+        self.assertNotEqual(old_token, new_token)
+        self.assertEqual(self.request_with_token(old_token).status_code, 401)
+        self.assertEqual(self.request_with_token(new_token).status_code, 200)
+
+    def test_token_management_requires_login_and_post(self):
+        response = self.client.post(self.generate_url)
+        self.assertRedirects(
+            response,
+            f"{reverse('login')}?next={self.generate_url}",
+        )
+
+        self.client.force_login(self.user)
+        response = self.client.get(self.generate_url)
+        self.assertEqual(response.status_code, 405)
+
+    def test_revoking_token_invalidates_it(self):
+        token = self.user.profile.generate_api_token()
+        self.client.force_login(self.user)
+
+        response = self.client.post(self.revoke_url)
+
+        self.assertRedirects(response, reverse("profile"))
+        self.user.profile.refresh_from_db()
+        self.assertIsNone(self.user.profile.api_token_hash)
+        self.assertEqual(self.request_with_token(token).status_code, 401)

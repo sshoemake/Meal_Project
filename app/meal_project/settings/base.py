@@ -11,7 +11,10 @@ https://docs.djangoproject.com/en/5.0/ref/settings/
 """
 
 import os
+from copy import deepcopy
 from pathlib import Path
+
+from django.utils.log import DEFAULT_LOGGING
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -41,6 +44,7 @@ INSTALLED_APPS = [
     "app.users",
     "app.stores",
     "app.metrics",
+    "rest_framework",
     "crispy_forms",
     "crispy_bootstrap5",
     "django.contrib.admin",
@@ -82,6 +86,22 @@ TEMPLATES = [
     }
 ]
 
+LOGGING = deepcopy(DEFAULT_LOGGING)
+LOGGING["formatters"]["meal"] = {
+    "format": "%(asctime)s %(levelname)s %(name)s %(message)s",
+}
+LOGGING["handlers"]["meal_console"] = {
+    "level": "INFO",
+    "class": "logging.StreamHandler",
+    "formatter": "meal",
+    "stream": "ext://sys.stderr",
+}
+LOGGING["loggers"]["app.meal_project.health"] = {
+    "handlers": ["meal_console"],
+    "level": "INFO",
+    "propagate": False,
+}
+
 WSGI_APPLICATION = "app.meal_project.wsgi.application"
 
 DATABASES = {
@@ -91,7 +111,7 @@ DATABASES = {
         "USER": os.getenv("POSTGRES_USER", "postgres"),
         "PASSWORD": os.getenv("POSTGRES_PASSWORD", "postgres"),
         "HOST": os.getenv("POSTGRES_HOST", "localhost"),
-        "PORT": 5432,
+        "PORT": os.getenv("POSTGRES_PORT", "5432"),
     }
 }
 
