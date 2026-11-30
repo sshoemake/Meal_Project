@@ -516,6 +516,18 @@ class CartListViewTests(CartSetupTestCase):
         # session['reverse_sort'] = False
         session.save()
 
+    def test_cart_list_renders_when_no_store_exists(self):
+        Store.objects.all().delete()
+        session = self.client.session
+        session["def_store"] = None
+        session.save()
+
+        response = self.client.get(reverse("cart-list"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(self.client.session.get("def_store"))
+        self.assertContains(response, self.ingredient1.name)
+
     def test_cart_list_view_displays_remove_link(self):
         """Test that cart list displays remove link for ingredients"""
         response = self.client.get(reverse("cart-list"))

@@ -22,12 +22,26 @@ from django.urls import include, path
 from django.views.decorators.http import require_POST
 from django.views.generic import TemplateView
 
+from app.meal_project.health import health
 from app.users import views as user_views
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("health", health, name="health"),
+    path("health/", health, name="health-slash"),
+    path("api/v1/", include("app.users.api_urls")),
     path("register/", user_views.register, name="register"),
     path("profile/", user_views.profile, name="profile"),
+    path(
+        "profile/api-token/generate/",
+        user_views.generate_api_token,
+        name="api-token-generate",
+    ),
+    path(
+        "profile/api-token/revoke/",
+        user_views.revoke_api_token,
+        name="api-token-revoke",
+    ),
     path(
         "login/",
         auth_views.LoginView.as_view(template_name="users/login.html"),

@@ -12,6 +12,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from app.ingredients.models import Ing_Store, Ingredient
 from app.meals.models import Meal
 from app.stores.models import Store, StoreAisleOrder
+from app.stores.utils import resolve_session_store
 
 from .models import Cart, Cart_Details
 
@@ -31,41 +32,37 @@ def cart_list(request):
 
     if cart:
         cart_items = Cart_Details.objects.filter(cart=cart)
-        # join aisle detail from store linked to user's profile
-        # profile = request.user.profile
-        def_store = Store.objects.get(id=request.session["def_store"])
+        def_store = resolve_session_store(request)
 
-        ing_store_aisles = Ing_Store.objects.filter(
-            store=def_store, ingredient_id=OuterRef("ingredient__id")
-        )[:1].values("aisle")
+        if def_store:
+            ing_store_aisles = Ing_Store.objects.filter(
+                store=def_store, ingredient_id=OuterRef("ingredient__id")
+            )[:1].values("aisle")
 
-        cart_items = cart_items.annotate(
-            ing_store_aisle=Subquery(ing_store_aisles),
-            base_aisle=Floor(F("ing_store_aisle")),
-        )
-
-        if def_store.walk_mode == Store.WALK_CUSTOM:
-
-            custom_walk = StoreAisleOrder.objects.filter(
-                store=def_store, aisle=OuterRef("base_aisle")
-            ).values("walk_order")[:1]
-
-            cart_items = cart_items.annotate(walk_order=Subquery(custom_walk)).order_by(
-                "walk_order"
+            cart_items = cart_items.annotate(
+                ing_store_aisle=Subquery(ing_store_aisles),
+                base_aisle=Floor(F("ing_store_aisle")),
             )
 
-        elif def_store.walk_mode == Store.WALK_REVERSE:
+            if def_store.walk_mode == Store.WALK_CUSTOM:
 
-            cart_items = cart_items.order_by("-ing_store_aisle")
+                custom_walk = StoreAisleOrder.objects.filter(
+                    store=def_store, aisle=OuterRef("base_aisle")
+                ).values("walk_order")[:1]
 
+                cart_items = cart_items.annotate(
+                    walk_order=Subquery(custom_walk)
+                ).order_by("walk_order")
+
+            elif def_store.walk_mode == Store.WALK_REVERSE:
+
+                cart_items = cart_items.order_by("-ing_store_aisle")
+
+            else:
+
+                cart_items = cart_items.order_by("ing_store_aisle")
         else:
-
-            cart_items = cart_items.order_by("ing_store_aisle")
-
-        # if def_store.walk_mode == Store.WALK_REVERSE:
-        #     cart_items = cart_items.order_by('-ing_store_aisle')
-        # else:
-        #     cart_items = cart_items.order_by('ing_store_aisle')
+            cart_items = cart_items.order_by("ingredient__name")
 
     empty = cart.meals.count() == 0 and cart_items.count() == 0
 

@@ -4,7 +4,7 @@ from datetime import datetime as DateTime
 from unittest.mock import patch
 
 from django.contrib.auth.models import AnonymousUser, User
-from django.test import RequestFactory, TestCase
+from django.test import Client, RequestFactory, TestCase
 
 import manage
 from app.meal_project.context_processors import store_renderer, user_theme
@@ -52,6 +52,48 @@ class ContextProcessorTests(TestCase):
         store_renderer(request)
 
         self.assertEqual(request.session["def_store"], default_store.pk)
+
+    def test_store_renderer_repairs_invalid_session_values(self):
+        default_store = Store.objects.create(name="Site default", default=True)
+
+        for bad_value in (None, 9999, "not-an-id"):
+            with self.subTest(bad_value=bad_value):
+                request = self.make_request()
+                request.session["def_store"] = bad_value
+
+                store_renderer(request)
+
+                self.assertEqual(request.session["def_store"], default_store.pk)
+
+    def test_store_renderer_repairs_session_from_user_profile(self):
+        profile_store = Store.objects.create(name="Profile store")
+        user = User.objects.create_user(username="profile-store", password="pass")
+        user.profile.def_store = profile_store
+        user.profile.save()
+        request = self.make_request(user=user)
+        request.session["def_store"] = 9999
+
+        store_renderer(request)
+
+        self.assertEqual(request.session["def_store"], profile_store.pk)
+
+    def test_store_renderer_handles_invalid_store_query_parameter(self):
+        default_store = Store.objects.create(name="Site default", default=True)
+        request = self.make_request(query={"stores": "not-an-id"})
+        request.session["def_store"] = 9999
+
+        store_renderer(request)
+
+        self.assertEqual(request.session["def_store"], default_store.pk)
+
+    def test_store_renderer_with_no_stores_leaves_no_store_selected(self):
+        request = self.make_request()
+        request.session["def_store"] = 9999
+
+        context = store_renderer(request)
+
+        self.assertEqual(request.session["def_store"], None)
+        self.assertEqual(context["all_stores"].count(), 0)
 
     def test_user_theme_defaults_to_light_for_anonymous_users(self):
         self.assertEqual(user_theme(self.make_request()), {"theme": "light"})
@@ -111,3 +153,39 @@ class ManageCommandTests(TestCase):
             ):
                 with self.assertRaisesRegex(ImportError, "Couldn't import Django"):
                     manage.main()
+
+
+class HealthViewTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+
+    def test_health_returns_bodyless_200_without_redirect(self):
+        for path in ("/health", "/health/"):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.content, b"")
+
+                head_response = self.client.head(path)
+
+                self.assertEqual(head_response.status_code, 200)
+                self.assertEqual(head_response.content, b"")
+
+    def test_health_logs_forwarding_headers(self):
+        with self.assertLogs("app.meal_project.health", level="INFO") as logs:
+            self.client.get(
+                "/health",
+                headers={
+                    "X-Forwarded-For": "203.0.113.10, 10.0.0.1",
+                    "X-Real-IP": "203.0.113.10",
+                    "User-Agent": "uptime-monitor/1.0",
+                },
+            )
+
+        self.assertIn("203.0.113.10, 10.0.0.1", logs.output[0])
+        self.assertIn("203.0.113.10", logs.output[0])
+        self.assertIn("uptime-monitor/1.0", logs.output[0])
+
+    def test_health_rejects_post(self):
+        self.assertEqual(self.client.post("/health").status_code, 405)

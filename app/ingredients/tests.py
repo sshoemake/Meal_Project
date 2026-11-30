@@ -58,6 +58,33 @@ class IngredientsViewsTests(TestCase):
         # cart_item_list should include ingredient from cart
         self.assertIn(i2, resp.context["cart_item_list"])
 
+    def test_ing_list_view_renders_when_no_store_exists(self):
+        Ingredient.objects.create(name="A", aisle=1.0, auto_add=True)
+        Store.objects.all().delete()
+        session = self.client.session
+        session["def_store"] = None
+        session.save()
+
+        resp = self.client.get(reverse("ingredients-home"))
+        ingredients = list(resp.context["object_list"])
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(ingredients), 1)
+        self.assertFalse(hasattr(ingredients[0], "ing_store_aisle"))
+        self.assertIsNone(self.client.session.get("def_store"))
+        self.assertContains(resp, "A")
+
+    def test_ing_list_view_repairs_stale_store_session(self):
+        Ingredient.objects.create(name="A", aisle=1.0, auto_add=True)
+        session = self.client.session
+        session["def_store"] = self.store.id + 100
+        session.save()
+
+        resp = self.client.get(reverse("ingredients-home"))
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(self.client.session["def_store"], self.store.id)
+
     def test_ingredient_display_context(self):
         ing = Ingredient.objects.create(name="C", aisle=1.0, auto_add=True)
         meal = Meal.objects.create(name="Meal1")

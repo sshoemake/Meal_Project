@@ -21,6 +21,7 @@ from app.carts.models import Cart_Details
 from app.carts.views import cart_header_lists, get_cart, ing_exists_cart
 from app.meals.models import Meal, Meal_Details
 from app.stores.models import Store
+from app.stores.utils import resolve_session_store
 
 from .models import Ing_Store, Ingredient
 
@@ -53,15 +54,14 @@ class IngListView(ListView):
 
     def get_queryset(self):
         queryset = Ingredient.objects.all().order_by("name")
-        # user = self.request.user
-        # profile = self.request.user.profile
-        def_store = Store.objects.get(id=self.request.session["def_store"])
+        def_store = resolve_session_store(self.request)
 
-        ing_store_aisles = Ing_Store.objects.filter(
-            store=def_store, ingredient_id=OuterRef("id")
-        )[:1].values("aisle")
+        if def_store:
+            ing_store_aisles = Ing_Store.objects.filter(
+                store=def_store, ingredient_id=OuterRef("id")
+            )[:1].values("aisle")
 
-        queryset = queryset.annotate(ing_store_aisle=Subquery(ing_store_aisles))
+            queryset = queryset.annotate(ing_store_aisle=Subquery(ing_store_aisles))
 
         return queryset
 

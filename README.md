@@ -63,8 +63,22 @@ and GitHub Release. Merged PRs without a version label do not create a release.
 UAT, production Compose, Traefik, and host deployment instructions live in the
 [`homelab_infrastructure` project](https://github.com/sshoemake/homelab_infrastructure/tree/main/meal_project/).
 
+## API token check
+
+Generate or revoke your personal API token from the profile page. The token is
+shown only when generated; store it securely. The initial API endpoint is
+`GET /api/v1/me/` and accepts the token as a Bearer token:
+
+```bash
+curl https://your-meal-project-host/api/v1/me/ \
+  -H 'Authorization: Bearer YOUR_TOKEN'
+```
+
+It returns the authenticated account name. Use HTTPS when calling the deployed
+site.
+
 ## Ideas
 
 - Link weekly meals to days of the week.
-- Associate API tokens with registered users.
-- Add an API for adding ingredients to the shopping list.
+- Add an API for adding ingredients to the shopping list, with a review queue
+  for unmatched names.

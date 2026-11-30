@@ -20,5 +20,21 @@
               <button class="btn btn-outline-primary" type="submit">Update</button>
           </div>
       </form>
+      <section class="mt-4">
+        <h3>API access</h3>
+        <p>Use this token to let an approved client, such as an iPhone Shortcut, access your account.</p>
+        <form method="POST" action="{% url 'api-token-generate' %}" class="mb-2" onsubmit="return confirm('Generating a new token will replace the current token. Continue?');">
+          {% csrf_token %}
+          <button class="btn btn-outline-primary" type="submit">
+            {% if user.profile.api_token_hash %}Regenerate API token{% else %}Generate API token{% endif %}
+          </button>
+        </form>
+        {% if user.profile.api_token_hash %}
+          <form method="POST" action="{% url 'api-token-revoke' %}" onsubmit="return confirm('Revoke your API token? Any Shortcut using it will stop working.');">
+            {% csrf_token %}
+            <button class="btn btn-outline-danger" type="submit">Revoke API token</button>
+          </form>
+        {% endif %}
+      </section>
     </div>
 {% endblock content %}
