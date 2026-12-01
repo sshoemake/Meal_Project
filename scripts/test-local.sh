@@ -124,6 +124,14 @@ run_check "Install requirements" "$PY" -m pip install -r requirements-dev.txt
 run_check "Dependency consistency" "$PY" -m pip check
 run_check "Ruff" "$PY" -m ruff check .
 run_check "Black formatting" "$PY" -m black --check app/ manage.py
+
+if [[ -f "$ROOT_DIR/compose/.env.dev" ]]; then
+    set -a
+    # shellcheck disable=SC1091
+    source "$ROOT_DIR/compose/.env.dev"
+    set +a
+fi
+
 run_check "Django configuration" "$PY" manage.py check
 run_check "Migration check" "$PY" manage.py makemigrations --check --dry-run
 
