@@ -121,10 +121,13 @@ jobs:
             type=raw,value=latest
 
       - name: Build and push Docker image
+        id: build
         uses: docker/build-push-action@v6
         with:
           platforms: linux/arm64
           push: true
+          provenance: true
+          sbom: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
@@ -154,6 +157,7 @@ jobs:
         env:
           RELEASE_VERSION: ${{ env.RELEASE_VERSION }}
           RELEASE_BODY: ${{ steps.notes.outputs.body }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
         uses: actions/github-script@v6
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -162,20 +166,32 @@ jobs:
             const owner = context.repo.owner;
             const repo = context.repo.repo;
             const generated = process.env.RELEASE_BODY || "";
+            const digest = process.env.IMAGE_DIGEST || "";
+            const image = `ghcr.io/${owner}/meal_project`;
 
-            const body = [
+            const lines = [
               "## Pre-built Docker image",
               "```bash",
-              `docker pull ghcr.io/${owner}/meal_project:${version}`,
+              `docker pull ${image}:${version}`,
               "```",
-              "---",
-              generated,
-            ].join("\n");
+            ];
+            if (digest) {
+              lines.push(
+                "",
+                "## Image digest",
+                `- ${image}@${digest}`,
+                "",
+                "```bash",
+                `docker pull ${image}@${digest}`,
+                "```",
+              );
+            }
+            lines.push("---", generated);
 
             await github.rest.repos.createRelease({
               owner,
               repo,
               tag_name: version,
               name: `Release ${version}`,
-              body,
+              body: lines.join("\n"),
             });
