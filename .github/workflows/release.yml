@@ -34,8 +34,21 @@ jobs:
           script: |
             const labels = context.payload.pull_request.labels.map(l => l.name);
             const order = ["major", "minor", "patch"];
-            const bump = order.find(b => labels.includes(b)) || "none";
-            core.setOutput("bump", bump);
+            const matched = order.filter(b => labels.includes(b));
+
+            if (labels.includes("no-release")) {
+              core.setOutput("bump", "none");
+              return;
+            }
+
+            if (matched.length !== 1) {
+              core.setFailed(
+                `Expected exactly one of: major, minor, patch, no-release. Found: ${matched.join(", ") || "none"}`
+              );
+              return;
+            }
+
+            core.setOutput("bump", matched[0]);
 
       - name: Compute next version
         id: version
