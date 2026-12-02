@@ -77,6 +77,20 @@ curl https://your-meal-project-host/api/v1/me/ \
 It returns the authenticated account name. Use HTTPS when calling the deployed
 site.
 
+## Version reporting
+
+The release workflow bakes the version tag into the image as
+`MEAL_PROJECT_VERSION`. The running version appears in the sidebar and is
+available publicly, without authentication, at `GET /api/v1/version/`:
+
+```bash
+curl https://your-meal-project-host/api/v1/version/
+# {"version": "v2.4.2"}
+```
+
+Local development and local image builds report `{"version": "unknown"}` unless
+`MEAL_PROJECT_VERSION` is set.
+
 ## Ideas
 
 - Link weekly meals to days of the week.
