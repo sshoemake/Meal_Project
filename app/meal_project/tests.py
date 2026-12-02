@@ -5,9 +5,14 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import AnonymousUser, User
 from django.test import Client, RequestFactory, TestCase
+from django.urls import reverse
 
 import manage
-from app.meal_project.context_processors import store_renderer, user_theme
+from app.meal_project.context_processors import (
+    app_version,
+    store_renderer,
+    user_theme,
+)
 from app.stores.models import Store
 
 
@@ -118,6 +123,44 @@ class ContextProcessorTests(TestCase):
                 ) as mocked_datetime:
                     mocked_datetime.now.return_value = DateTime(2026, 1, 1, hour)
                     self.assertEqual(user_theme(request), {"theme": expected})
+
+    def test_app_version_reads_environment(self):
+        with patch.dict(os.environ, {"MEAL_PROJECT_VERSION": "v2.4.2"}):
+            self.assertEqual(app_version(None), {"app_version": "v2.4.2"})
+
+    def test_app_version_defaults_to_unknown(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("MEAL_PROJECT_VERSION", None)
+
+            self.assertEqual(app_version(None), {"app_version": "unknown"})
+
+    def test_app_version_treats_blank_value_as_unknown(self):
+        with patch.dict(os.environ, {"MEAL_PROJECT_VERSION": "  "}):
+            self.assertEqual(app_version(None), {"app_version": "unknown"})
+
+
+class VersionApiTests(TestCase):
+    def setUp(self):
+        self.url = reverse("api-version")
+
+    def test_returns_baked_version_without_authentication(self):
+        with patch.dict(os.environ, {"MEAL_PROJECT_VERSION": "v2.4.2"}):
+            response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"version": "v2.4.2"})
+
+    def test_returns_unknown_when_version_is_not_set(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("MEAL_PROJECT_VERSION", None)
+
+            response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"version": "unknown"})
+
+    def test_rejects_post(self):
+        self.assertEqual(self.client.post(self.url).status_code, 405)
 
 
 class ManageCommandTests(TestCase):
