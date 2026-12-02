@@ -81,6 +81,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "app.meal_project.context_processors.store_renderer",
                 "app.meal_project.context_processors.user_theme",
+                "app.meal_project.context_processors.app_version",
             ]
         },
     }

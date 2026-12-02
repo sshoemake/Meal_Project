@@ -30,6 +30,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy project files (manage.py at repo root, all code under app/)
 COPY . .
 
+# Version baked in at release time; local/dev builds fall back to unknown.
+ARG APP_VERSION=dev
+ENV MEAL_PROJECT_VERSION=${APP_VERSION}
+
 # Create app user and required directories
 RUN useradd --create-home --shell /bin/bash appuser \
     && chown -R appuser:appuser /app

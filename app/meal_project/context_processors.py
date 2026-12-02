@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from app.meal_project.version import get_app_version
 from app.stores.models import Store
 from app.stores.utils import resolve_session_store
 
@@ -33,3 +34,7 @@ def user_theme(request):
             theme = pref
 
     return {"theme": f"{theme}"}
+
+
+def app_version(request):
+    return {"app_version": get_app_version()}

@@ -22,6 +22,7 @@ from django.urls import include, path
 from django.views.decorators.http import require_POST
 from django.views.generic import TemplateView
 
+from app.meal_project.api_views import version as version_view
 from app.meal_project.health import health
 from app.users import views as user_views
 
@@ -29,6 +30,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("health", health, name="health"),
     path("health/", health, name="health-slash"),
+    path("api/v1/version/", version_view, name="api-version"),
     path("api/v1/", include("app.users.api_urls")),
     path("register/", user_views.register, name="register"),
     path("profile/", user_views.profile, name="profile"),

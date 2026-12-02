@@ -91,7 +91,7 @@
         {% block content %}{% endblock %}
       </div>
       <div class="col-md-4">
-        <div class="content-section">
+        <div class="content-section mb-0">
           <h3>Our Sidebar</h3>
           <div class="list-group">
             <a href="{% url 'meal-create' %}" class="list-group-item list-group-item">New Meal</a>
@@ -99,6 +99,10 @@
             <a href="{% url 'store-create' %}" class=" list-group-item list-group-item">New Store</a>
             <a href="{% url 'metrics-home' %}" class=" list-group-item list-group-item">Top 10 Meals</a>
           </div>
+        </div>
+        <div class="d-flex justify-content-between small text-body-secondary mt-1">
+          <span>&copy; {% now "Y" %} Meal_Project</span>
+          <span>{{ app_version }}</span>
         </div>
       </div>
     </div>

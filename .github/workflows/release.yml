@@ -143,6 +143,8 @@ jobs:
           sbom: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=${{ env.RELEASE_VERSION }}
 
       - name: Create git tag
         run: |
