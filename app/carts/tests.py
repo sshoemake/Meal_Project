@@ -63,6 +63,19 @@ class CartViewsTests(TestCase):
         # get_cart should return the same
         self.assertEqual(views.get_cart(req).id, cart.id)
 
+    def test_get_cart_or_create_uses_user_profile(self):
+        req = make_request(method="post")
+        req.user = self.user
+
+        cart = views.get_cart_or_create(req)
+
+        self.assertEqual(cart.profile, self.profile)
+        self.assertEqual(req.session["cart_id"], cart.id)
+
+        # A second call returns the same cart instead of creating another one.
+        self.assertEqual(views.get_cart_or_create(req).id, cart.id)
+        self.assertEqual(Cart.objects.filter(profile=self.profile).count(), 1)
+
     def test_convert_sw_yw_and_get_date_label_and_header(self):
         val = views.convert_sw_yw(3)
         self.assertIsInstance(val, int)
@@ -419,6 +432,59 @@ class HideIngredientCartTests(CartSetupTestCase):
         # Check that found was set to True
         self.cart_detail1.refresh_from_db()
         self.assertTrue(self.cart_detail1.found)
+
+    def test_found_ing_cart_rejects_get(self):
+        """Marking an item found must use POST, not GET."""
+        response = self.client.get(
+            reverse("found-ing-cart", kwargs={"pk": self.ingredient1.id})
+        )
+
+        self.assertEqual(response.status_code, 405)
+        self.cart_detail1.refresh_from_db()
+        self.assertFalse(self.cart_detail1.found)
+
+    def test_found_ing_cart_requires_login(self):
+        """Anonymous users cannot mark cart items found."""
+        client = Client()
+
+        response = client.post(
+            reverse("found-ing-cart", kwargs={"pk": self.ingredient1.id})
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response.url)
+        self.cart_detail1.refresh_from_db()
+        self.assertFalse(self.cart_detail1.found)
+
+    def test_found_ing_cart_does_not_create_cart(self):
+        """A no-cart request is a no-op instead of creating a cart."""
+        session = self.client.session
+        session.pop("cart_id", None)
+        session.save()
+        Cart.objects.filter(profile=self.profile).delete()
+
+        response = self.client.post(
+            reverse("found-ing-cart", kwargs={"pk": self.ingredient1.id})
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content.decode(), "OK")
+        self.assertFalse(Cart.objects.filter(profile=self.profile).exists())
+
+    def test_found_ing_cart_does_not_touch_another_users_cart(self):
+        """One user's request cannot mark another user's cart item found."""
+        User.objects.create_user(username="other", password="otherpass123")
+        client = Client()
+        client.login(username="other", password="otherpass123")
+
+        response = client.post(
+            reverse("found-ing-cart", kwargs={"pk": self.ingredient1.id})
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content.decode(), "OK")
+        self.cart_detail1.refresh_from_db()
+        self.assertFalse(self.cart_detail1.found)
 
     def test_found_ing_cart_non_existent_ingredient(self):
         """Test marking non-existent ingredient as found doesn't error"""
