@@ -8,6 +8,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
 
 from app.ingredients.models import Ing_Store, Ingredient
 from app.meals.models import Meal
@@ -205,19 +206,21 @@ def remove_ing_cart(request, **kwargs):
     return redirect(request.META.get("HTTP_REFERER", "/"))
 
 
+@login_required
+@require_POST
 def found_ing_cart(request, **kwargs):
-    cart = get_cart_or_create(request)
+    cart = get_cart(request)
+    profile = getattr(request.user, "profile", None)
+    if cart is None or profile is None or cart.profile_id != profile.id:
+        return HttpResponse("OK")
 
-    try:
-        ingredient = Ingredient.objects.get(pk=kwargs.get("pk"))
-    except Ingredient.DoesNotExist:
+    ingredient = Ingredient.objects.filter(pk=kwargs.get("pk")).first()
+    if ingredient is None:
         return HttpResponse("OK")  # graceful exit
 
-    cart_item = Cart_Details.objects.filter(cart=cart, ingredient=ingredient).first()
-
-    if cart_item:
-        cart_item.found = True
-        cart_item.save()
+    Cart_Details.objects.filter(cart=cart, ingredient=ingredient, found=False).update(
+        found=True
+    )
 
     return HttpResponse("OK")
 
@@ -276,7 +279,12 @@ def get_cart_or_create(request):
     if cart:
         return cart
 
-    cart = Cart.objects.create()
+    request.session.setdefault("selected_week", 3)
+    cart_id = chg_cart_or_create(request)
+    if cart_id is None:
+        raise ValueError("Cannot create a cart without an authenticated profile")
+
+    cart = Cart.objects.get(pk=cart_id)
     request.session["cart_id"] = cart.id
     return cart
 
