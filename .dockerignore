@@ -18,3 +18,7 @@ venv/
 *.py[cod]
 staticfiles/
 media/
+
+# Agent tooling and instructions (not needed in the runtime image)
+.opencode/
+AGENTS.md
